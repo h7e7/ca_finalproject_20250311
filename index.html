@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which One Is Mine?</title>
+<meta name="claude:search" content="An interactive 3D universe built from seven creative-coding works made over one semester. Seven glowing planets orbit a black hole with a bright accretion disk; clicking a planet flies the camera to it and opens a card with a screenshot and description, then a Play in Web button opens the p5.js work. Clicking empty space spins the view a full 360 degrees. Built as a participatory experiment about noticing errors. Also known as a space portfolio or planetary archive.">
+<style>
+  /* VOICE: awe, quiet, cinematic
+     IDEA: a private universe built over four months, viewed like a star chart
+     PICTURE: a black hole with an accretion disk, seven unlike planets around it
+     COLOUR/TYPE: deep space black, neon and deep-sea glows; Apple system font
+     LAYOUT: full-bleed WebGL, glass card on the right, small hints at the bottom */
+  :root { color-scheme: dark; --ink: #f2f4f7; --dim: rgba(242,244,247,.62); --line: rgba(255,255,255,.14); --glass: rgba(10,12,18,.62); }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--ink); overflow: hidden;
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Helvetica Neue", Arial, sans-serif; }
+  canvas { display: block; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<style>
+  :root { --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; --hair: rgba(255,255,255,.22); --faint: rgba(255,255,255,.08); }
+  [hidden] { display: none !important; }
+  .mono { font-family: var(--mono); }
+  .k2 { font: 500 10px/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, sans-serif; letter-spacing: .24em; text-transform: uppercase; color: var(--dim); }
+  .k { font: 500 9.5px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .hudbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 18px; border-radius: 999px;
+    border: 1px solid var(--hair); background: rgba(255,255,255,.04); color: var(--ink); font: 500 10.5px/1 var(--mono); letter-spacing: .16em;
+    text-transform: uppercase; text-decoration: none; cursor: pointer; transition: background .25s, border-color .25s, color .25s; }
+  .hudbtn:hover { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.55); }
+  .hudbtn:focus-visible { outline: 1px solid #9ff; outline-offset: 3px; }
+  .hudbtn.solid { background: #f2f4f7; color: #05060a; border-color: #f2f4f7; }
+  .hudbtn.solid:hover { background: #fff; }
+
+  /* ── intro: a status screen ── */
+  #intro { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.92) 72%); transition: opacity 1.2s ease; }
+  #intro::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(rgba(255,255,255,.22) 1px, transparent 1.2px); background-size: 34px 34px;
+    mask-image: radial-gradient(ellipse at center, #000 20%, transparent 70%); -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 70%); }
+  #intro.gone { opacity: 0; pointer-events: none; }
+  .panel { position: relative; width: min(560px, 100%); padding: 26px 26px 24px; }
+  .panel .corner { position: absolute; width: 14px; height: 14px; border-color: rgba(255,255,255,.55); border-style: solid; border-width: 0; }
+  .c1 { left: 0; top: 0; border-left-width: 1px !important; border-top-width: 1px !important; }
+  .c2 { right: 0; top: 0; border-right-width: 1px !important; border-top-width: 1px !important; }
+  .c3 { left: 0; bottom: 0; border-left-width: 1px !important; border-bottom-width: 1px !important; }
+  .c4 { right: 0; bottom: 0; border-right-width: 1px !important; border-bottom-width: 1px !important; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .radar { display: block; margin: 22px auto 16px; width: 132px; height: 132px; }
+  .radar .spin { transform-origin: 66px 66px; animation: rot 24s linear infinite; }
+  .radar .spin2 { transform-origin: 66px 66px; animation: rot 9s linear infinite reverse; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  #intro h1 { margin: 0 0 8px; text-align: center; font: 500 22px/1.2 var(--mono); letter-spacing: .2em; text-transform: uppercase; }
+  #intro .lead { margin: 0 auto 20px; text-align: center; font-size: 12px; color: var(--dim); max-width: 36em; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 18px; }
+  .tile { border: 1px solid var(--faint); border-radius: 10px; padding: 10px 11px 11px; background: rgba(255,255,255,.025); }
+  .tile .big { font: 500 22px/1 var(--mono); margin: 6px 0 8px; }
+  .tile .big small { font-size: 9.5px; color: var(--dim); margin-left: 4px; letter-spacing: .12em; }
+  .ticks { display: flex; gap: 2px; height: 10px; align-items: flex-end; }
+  .ticks i { flex: 1; background: rgba(255,255,255,.75); height: 100%; }
+  .ticks i.off { background: rgba(255,255,255,.16); height: 50%; }
+  .dots { display: flex; gap: 5px; height: 10px; align-items: center; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+  .note { border-top: 1px solid var(--faint); border-bottom: 1px solid var(--faint); padding: 10px 0; margin: 0 0 18px; display: flex; gap: 10px; align-items: baseline; }
+  .note p { margin: 0; font-size: 11.5px; line-height: 1.5; }
+  .note .flag { color: #ffd23a; font: 600 9.5px/1 var(--mono); letter-spacing: .14em; white-space: nowrap; }
+  #intro .go { display: flex; justify-content: center; }
+  @media (max-width: 520px) { .tiles { grid-template-columns: 1fr 1fr; } .tiles .tile:last-child { display: none; } }
+</style>
+<div id="intro">
+  <div class="panel">
+    <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+    <div class="row"><span class="k2">AAT3008 · Creative Algorithms</span><span class="k2">Obs. 20250311 / H. Kang</span></div>
+    <svg class="radar" viewBox="0 0 132 132" aria-hidden="true">
+      <g class="spin"><circle cx="66" cy="66" r="62" fill="none" stroke="rgba(255,255,255,.35)" stroke-dasharray="1 5"/></g>
+      <circle cx="66" cy="66" r="50" fill="none" stroke="rgba(255,255,255,.12)"/>
+      <g class="spin2"><circle cx="66" cy="66" r="50" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="46 268" stroke-linecap="round"/></g>
+      <circle cx="66" cy="66" r="36" fill="none" stroke="rgba(255,255,255,.2)" stroke-dasharray="2 3"/>
+      <text x="66" y="68" text-anchor="middle" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="24">07</text>
+      <text x="66" y="84" text-anchor="middle" fill="rgba(255,255,255,.6)" font-family="ui-monospace,Menlo,monospace" font-size="7" letter-spacing="1.6">PLANETS</text>
+    </svg>
+    <h1>Which One Is Mine?</h1>
+    <p class="lead">A private universe built from seven works made over four months.</p>
+    <div class="tiles">
+      <div class="tile"><span class="k">Duration</span><div class="big">04<small>MO</small></div><div class="ticks" id="weeks"></div></div>
+      <div class="tile"><span class="k">Works</span><div class="big">07<small>P5.JS</small></div><div class="dots" id="dots"></div></div>
+      <div class="tile"><span class="k">Observer</span><div class="big">01<small>YOU</small></div><div class="ticks"><i></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i></div></div>
+    </div>
+    <div class="note"><span class="flag">● EXP</span><p>This is an experiential experiment. Visit the planets one by one, from the inside out.</p></div>
+    <div class="go"><button class="hudbtn solid" id="enterBtn" type="button">Enter the universe ▸</button></div>
+  </div>
+</div>
+
+<style>
+  /* ── hover label: appears only when the rocket comes close to a planet ── */
+  #hov { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .25s;
+    display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  #hov.on { opacity: 1; }
+  #hov .ln { width: 28px; height: 1px; background: rgba(255,255,255,.6); }
+  #hov .n { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; color: var(--dim); }
+  #hov .t { font: 500 10.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); text-shadow: 0 0 8px #000; }
+</style>
+<div id="hov" aria-hidden="true"><span class="ln"></span><span class="n" id="hovN"></span><span class="t" id="hovT"></span></div>
+
+<style>
+  /* ── planet status panel ── */
+  #card { position: fixed; top: 14px; right: 14px; bottom: 14px; width: min(380px, calc(100% - 28px)); z-index: 20;
+    background: rgba(4,5,8,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    display: flex; flex-direction: column; overflow: hidden; transform: translateX(calc(100% + 30px)); transition: transform .7s cubic-bezier(.2,.8,.2,1); }
+  #card.open { transform: none; }
+  #card .scroll { overflow-y: auto; padding: 16px 16px 6px; flex: 1; scrollbar-width: thin; }
+  #card .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  #card .st { display: inline-flex; align-items: center; gap: 6px; }
+  #card .st i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px currentColor; }
+  #card h2 { font: 600 18px/1.2 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; margin: 0 0 4px; letter-spacing: .01em; }
+  #card .syn { color: var(--dim); margin: 0 0 14px; font-size: 11.5px; line-height: 1.5; }
+  .wg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+  .w { border: 1px solid var(--faint); border-radius: 9px; padding: 8px 9px; background: rgba(255,255,255,.025); }
+  .w .v { font: 500 15px/1 var(--mono); margin-top: 7px; }
+  .w .v small { font-size: 9px; color: var(--dim); margin-left: 3px; }
+  .w svg { display: block; margin-top: 6px; }
+  .bearing { border: 1px solid var(--faint); border-radius: 9px; padding: 8px 9px 9px; margin-bottom: 14px; background: rgba(255,255,255,.025); }
+  .rule { position: relative; height: 18px; margin-top: 6px; overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+  .rule .strip { position: absolute; left: 0; top: 0; height: 100%; width: 2000px;
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 1px, transparent 1px 8px) bottom/100% 6px no-repeat,
+                repeating-linear-gradient(90deg, rgba(255,255,255,.85) 0 1px, transparent 1px 40px) bottom/100% 12px no-repeat; }
+  .rule .needle { position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px; background: #fff; box-shadow: 0 0 6px #fff; }
+  #card figure { position: relative; margin: 0 0 6px; padding: 6px; }
+  #card figure img { display: block; width: 100%; max-height: 240px; object-fit: contain; background: #050505; border-radius: 4px; }
+  #card figure .corner { position: absolute; width: 10px; height: 10px; border: 0 solid rgba(255,255,255,.6); }
+  #card .cap { display: flex; justify-content: space-between; margin: 0 6px 14px; }
+  #card .body p { margin: 0 0 9px; font-size: 11.5px; line-height: 1.55; color: #d5d9e0; }
+  #card dl { display: grid; grid-template-columns: 7em 1fr; gap: 0; margin: 12px 0 14px; font: 10.5px/1.4 var(--mono); }
+  #card dt, #card dd { margin: 0; padding: 6px 0; border-top: 1px solid var(--faint); }
+  #card dt { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9.5px; }
+  #card .foot { padding: 12px 16px 14px; border-top: 1px solid rgba(255,255,255,.1); display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  #card .close { background: none; border: 0; color: var(--dim); font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; min-height: 40px; padding: 0 4px; }
+  #card .close:hover { color: var(--ink); }
+  @media (max-width: 600px) { #card { top: auto; height: 70vh; left: 14px; width: auto; } }
+</style>
+<aside id="card" aria-live="polite" aria-labelledby="cTitle">
+  <div class="scroll">
+    <div class="top"><span class="k" id="cNo"></span><span class="k st"><i id="cDot"></i>Status · Online</span></div>
+    <h2 id="cTitle"></h2>
+    <p class="syn" id="cSyn"></p>
+    <div class="wg">
+      <div class="w"><span class="k">Orbit</span>
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="13" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="3"/>
+          <circle id="gOrbit" cx="17" cy="17" r="13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" transform="rotate(-90 17 17)" stroke-dasharray="0 82"/>
+          <text id="gOrbitT" x="17" y="20" text-anchor="middle" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="9"></text></svg></div>
+      <div class="w"><span class="k">Period</span><div class="v" id="vPeriod"></div><div class="ticks" style="margin-top:8px" id="tPeriod"></div></div>
+      <div class="w"><span class="k">Radius</span><div class="v" id="vRadius"></div><div class="ticks" style="margin-top:8px" id="tRadius"></div></div>
+    </div>
+    <div class="bearing"><div class="row"><span class="k">Bearing</span><span class="mono" style="font-size:11px" id="vBearing"></span></div>
+      <div class="rule"><div class="strip" id="strip"></div><div class="needle"></div></div></div>
+    <figure><span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span><img id="cImg" alt=""></figure>
+    <div class="cap"><span class="k">Capture</span><span class="k" id="cCap"></span></div>
+    <div class="body" id="cBody"></div>
+    <dl id="cMeta"></dl>
+  </div>
+  <div class="foot">
+    <button class="close" id="cClose" type="button">← Return</button>
+    <a class="hudbtn solid" id="cPlay" target="_blank" rel="noopener">Play in Web ↗</a>
+  </div>
+</aside>
+
+<style>
+  #ask { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; padding: 20px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); }
+  #ask.open { display: grid; }
+  #ask .box { position: relative; width: min(400px, 100%); background: rgba(10,4,6,.94); border: 1px solid rgba(255,70,90,.45); border-radius: 12px; padding: 18px 18px 16px;
+    box-shadow: 0 0 50px rgba(255,40,70,.18); }
+  #ask .warn { display: flex; justify-content: space-between; margin: 0 0 14px; }
+  #ask .warn b { color: #ff5a70; font: 600 9.5px/1 var(--mono); letter-spacing: .16em; }
+  #ask .bar { height: 3px; border-radius: 2px; margin-bottom: 14px;
+    background: repeating-linear-gradient(90deg, #ff5a70 0 6px, transparent 6px 9px); opacity: .7; }
+  #ask h3 { font: 600 15px/1.35 -apple-system, BlinkMacSystemFont, sans-serif; margin: 0 0 8px; }
+  #ask p { color: var(--dim); margin: 0 0 16px; font-size: 11.5px; }
+  #ask .opts { display: flex; flex-direction: column; gap: 7px; }
+  #ask .hudbtn { justify-content: space-between; }
+  #ask .rv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--faint); }
+  #ask .rv b { font: 500 12px/1.3 var(--mono); text-align: right; }
+  #ask .rv.bad b { color: #ff7088; }
+  #ask #rvText { margin: 12px 0 16px; line-height: 1.55; }
+</style>
+<div id="ask" role="alertdialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="box" id="askBox">
+    <div class="warn"><b>⚠ Signal check</b><span class="k" id="askNo"></span></div>
+    <div class="bar"></div>
+    <h3 id="askTitle"></h3>
+    <p id="askText"></p>
+    <div class="reveal" id="askReveal" hidden>
+      <div class="rv"><span class="k">You chose</span><b id="rvChosen"></b></div>
+      <div class="rv bad"><span class="k">What opened</span><b id="rvGiven"></b></div>
+      <p id="rvText"></p>
+      <div class="opts"><a class="hudbtn solid" id="rvOpen" target="_blank" rel="noopener">Open the real work <span>↗</span></a>
+        <button class="hudbtn" id="rvClose" type="button">Continue exploring <span>▸</span></button></div>
+    </div>
+    <div class="opts" id="askRow">
+      <button class="hudbtn" data-a="same" type="button">Yes, the same work <span>A</span></button>
+      <button class="hudbtn" data-a="different" type="button">No, a different work <span>B</span></button>
+      <button class="hudbtn" data-a="unsure" type="button">Not sure <span>C</span></button>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* ── the rocket cursor and its rainbow exhaust ── */
+  #trail { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 90; pointer-events: none; }
+  #rocket { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; width: 18px; height: 24.5px; display: none; transform-origin: 9px 1.6px;
+    filter: drop-shadow(0 0 4px rgba(255,255,255,.55)); will-change: transform; }
+  @media (pointer: fine) {
+    html.rk, html.rk * { cursor: none !important; }
+    html.rk #rocket { display: block; }
+  }
+</style>
+<svg id="rocket" viewBox="-11 -2 22 30" aria-hidden="true">
+  <path d="M0 0 C4.2 4.5 4.6 12 3.9 19 L7 24.5 L3.2 23 L0 21.6 L-3.2 23 L-7 24.5 L-3.9 19 C-4.6 12 -4.2 4.5 0 0 Z"
+        fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width=".6" stroke-linejoin="round"/>
+</svg>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ═══════════════════════════════════════════════════════════════
+//  WHICH ONE IS MINE?
+//  Seven works made over four months, arranged as one universe.
+//  The universe promises that each planet leads to its own work.
+//  For planets 04 and 05, it does not.
+// ═══════════════════════════════════════════════════════════════
+
+const WORKS = [
+  { title: 'What the Light Misses', syn: 'A circle drawn not by what the light touches, but by what it misses.',
+    url: 'https://editor.p5js.org/bim42421/full/08tbdJ0Qr', img: 'img/w1.jpg',
+    body: ['A single circle is filled with points. Wherever the cursor, the light, comes closer, the points vanish. The only empty place in the image is where the light is.',
+           'Move fast and the plane turns into a sphere, and the rule inverts. Leave the circle and the points unwind into spiral arms.',
+           'After Derrida’s trace and différance: the thing you try to hold is deferred by the gesture of holding it.'],
+    meta: [['Project', '#1 Procedural Literacy'], ['Medium', 'p5.js, mouse and keyboard'], ['Theory', 'Derrida']],
+    tex: 'img/p1e.jpg', alb: .78, d: '#fff4e2', r: 2.6 },
+  { title: 'Le Visqueux', syn: 'Voices that hold. An L-System that grows until the noise of others catches it.',
+    url: 'https://editor.p5js.org/h7e77777/full/xZcQ3d2M5', img: 'img/w2.jpg',
+    body: ['A black, tar-like organism grows from a rod by its own L-System rules.',
+           'When people in the room talk, their voices become viscosity: growth stops, branches glue together, and drops refuse to fall. Only silence lets it move again.',
+           'After Sartre’s viscous: neither liquid nor solid, it clings and suppresses freedom.'],
+    meta: [['Project', '#2 L-System'], ['Medium', 'p5.js WebGL, GLSL, Web Audio'], ['Theory', 'Sartre']],
+    tex: 'img/p2e.jpg', d: '#ff8aa4', r: 3.4 },
+  { title: 'Klang Room', syn: 'A room where a painting can be heard and a song can be seen.',
+    url: 'https://editor.p5js.org/h7e77777/full/Gn589NJcu', img: 'img/w3.jpg',
+    body: ['Colour turns into sound and sound into colour inside a navigable 3D grid room, using Kandinsky’s colour–instrument theory as the rulebook.',
+           'Paint circles, triangles and lines on depth planes to compose, or drop in a song and watch it become points, lines and planes.',
+           'Yellow is a trumpet, deep blue an organ, white a silence full of possibilities.'],
+    meta: [['Project', '#5 Visualize X'], ['Medium', 'p5.js WebGL, Web Audio'], ['Theory', 'Kandinsky']],
+    tex: 'img/p3e.jpg', alb: .85, d: '#a8e4ff', r: 3.6 },
+  { title: 'The Starry Cascade', syn: 'A night sky where every click releases a vortex that breaks into smaller vortices until it becomes light.',
+    url: 'https://editor.p5js.org/h7e77777/full/HeFkBS5PJ', img: 'img/w4.jpg',
+    body: ['Each click releases a large eddy that splits into smaller and smaller eddies, following Kolmogorov’s law of turbulence, until viscosity turns its energy into sparks of light.',
+           'The palette is Van Gogh’s: Prussian blue, cobalt, lead white and chrome yellow on a black sky.',
+           'A hidden graph measures the flow on screen against the theory, so the trade between accuracy and art stays visible.'],
+    meta: [['Project', '#6 Simulation'], ['Medium', 'p5.js, Canvas 2D'], ['Theory', 'Kolmogorov, Van Gogh']],
+    tex: 'img/p4e.jpg', d: '#7f9bff', r: 3.9 },
+  { title: 'Imagine Sisyphus', syn: 'Every face in front of the camera is given a hill and a boulder of its own.',
+    url: 'https://editor.p5js.org/h7e77777/full/8ZmzmBtXu', img: 'img/w5.jpg',
+    body: ['Each viewer’s face becomes a hand-drawn Sisyphus pushing a procedurally carved boulder up a photographic hill.',
+           'A genuine smile brightens the world, a posed smile flattens it, a frown brings rain. But the boulder always rolls back down.',
+           'After Camus: nothing about the task changes; only the attitude of the one doing it is left open.'],
+    meta: [['Project', '#7 Face Tracking'], ['Medium', 'p5.js WebGL, MediaPipe'], ['Theory', 'Camus']],
+    tex: 'img/p5e.jpg', bump: 'img/p5h.jpg', d: '#ffb08a', r: 3.0 },
+  { title: 'PRE-MOTION', syn: 'The moment the prediction arrives, I am already someone else.',
+    url: 'https://editor.p5js.org/h7e77777/full/bYaSGKgJA', img: 'img/w6.jpg',
+    body: ['A webcam mirror rendered as 19,200 dithered dots. A pose model predicts where the viewer is about to move, and the image scatters in that direction before they move.',
+           'Fast dots glitch into magenta and green. The face forms completely only when the viewer is perfectly still.',
+           'After Bergson: prediction cuts time into frames; lived time flows on.'],
+    meta: [['Project', '#8 Machine Learning'], ['Medium', 'p5.js, ml5.js MoveNet'], ['Theory', 'Bergson']],
+    tex: 'img/p6e.jpg', alb: .8, bump: 'img/p6h.jpg', d: '#f6e2d6', r: 2.5 },
+  { title: 'Between the Keys', syn: 'An instrument whose machine must choose its own model, and whose hesitation becomes the music.',
+    url: 'https://editor.p5js.org/h7e77777/full/OY_WGMn5u', img: 'img/w7.jpg',
+    body: ['Tap points and the machine trains linear, polynomial and neural-network regression live, then picks one by cross-validation.',
+           'When two models score almost the same, it hesitates: curves tremble and notes waver between pitches tuned to the Colundi frequencies.',
+           'After Kierkegaard: anxiety is the dizziness of freedom. “Snap to keys” ends the anxiety, and the possibility.'],
+    meta: [['Project', '#9 New Instrument'], ['Medium', 'p5.js, Tone.js'], ['Theory', 'Kierkegaard']],
+    tex: 'img/p7e.jpg', alb: .62, d: '#a6f6ff', r: 4.3, ring: true },
+];
+
+// ───────── The experiment ─────────
+// Planets 01–03 lead exactly where they say. Then the universe starts to lie:
+// planet 04 opens work 05, and planet 05 opens work 03.
+// Nothing on screen says so. Only the console knows.
+const OPENS = { 1: 1, 2: 2, 3: 3, 4: 5, 5: 3, 6: 6, 7: 7 };
+const whichOneIsMine = chosen => OPENS[chosen] || chosen;
+const pad = n => String(n).padStart(2, '0');
+
+// ───────── Renderer ─────────
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 6000);
+camera.position.set(0, 260, 520);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.enablePan = false; controls.minDistance = 18; controls.maxDistance = 520;
+controls.rotateSpeed = 0.5; controls.zoomSpeed = 0.7;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.18;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.8, 0.55, 0.42);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ───────── Shared noise (GLSL) ─────────
+const NOISE = /* glsl */`
+vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
+vec4 permute(vec4 x){return mod289(((x*34.)+1.)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1./6.,1./3.); const vec4 D=vec4(0.,.5,1.,2.);
+  vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy; i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));
+  float n_=.142857142857; vec3 ns=n_*D.wyz-D.xzx; vec4 j=p-49.*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.*x_); vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw); vec4 s0=floor(b0)*2.+1.; vec4 s1=floor(b1)*2.+1.; vec4 sh=-step(h,vec4(0.));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3))); p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.); m=m*m;
+  return 42.*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+float fbm(vec3 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*snoise(p); p*=2.03; a*=.5; } return s; }
+float ridge(vec3 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*(1.-abs(snoise(p))); p*=2.1; a*=.5; } return s; }
+`;
+
+// ───────── Starfield + nebula ─────────
+{
+  const N = 9000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
+  const tints = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [.88, .92, 1], [1, .94, .86]];
+  for (let i = 0; i < N; i++) {
+    const u = Math.random() * 2 - 1, t = Math.random() * Math.PI * 2, r = 1400 + Math.random() * 2200;
+    let x = Math.sqrt(1 - u * u) * Math.cos(t), y = u, z = Math.sqrt(1 - u * u) * Math.sin(t);
+    if (i < N * 0.45) { y *= 0.18; const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l; } // a galactic band
+    pos.set([x * r, y * r, z * r], i * 3);
+    const c = tints[(Math.random() * tints.length) | 0], b = 0.55 + Math.random() * 0.45;
+    col.set([c[0] * b, c[1] * b, c[2] * b], i * 3);
+    size[i] = Math.random() < 0.02 ? 9 + Math.random() * 7 : 1.5 + Math.random() * 3.2;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() } },
+    vertexShader: `attribute float size; varying vec3 vC; varying float vT; uniform float uTime; uniform float uPR;
+      void main(){ vC=color; vT=fract(sin(dot(position.xy,vec2(12.9898,78.233)))*43758.5453);
+        vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
+        float tw=.75+.25*sin(uTime*(1.+vT*3.)+vT*40.); gl_PointSize=size*uPR*tw*(900./-mv.z); }`,
+    fragmentShader: `varying vec3 vC; void main(){ vec2 p=gl_PointCoord-.5; float d=length(p);
+      float a=smoothstep(.5,0.,d); a=a*a; float cross=max(0.,1.-abs(p.x)*16.)*max(0.,1.-abs(p.y)*2.)+max(0.,1.-abs(p.y)*16.)*max(0.,1.-abs(p.x)*2.);
+      gl_FragColor=vec4(vC*(a+cross*.35),a); }`,
+    vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const stars = new THREE.Points(g, m); stars.name = 'stars'; scene.add(stars);
+
+  const neb = new THREE.Mesh(new THREE.SphereGeometry(3800, 48, 32), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: NOISE + `varying vec3 vP; uniform float uTime;
+      void main(){ vec3 p=vP*2.2; float n=fbm(p+vec3(0.,uTime*.004,0.)); float n2=fbm(p*1.7+7.3);
+        float band=exp(-pow(vP.y*4.,2.));
+        vec3 teal=vec3(.02,.12,.14), opera=vec3(.16,.02,.08), violet=vec3(.06,.03,.15);
+        vec3 c=teal*smoothstep(-.1,.7,n)+opera*smoothstep(.0,.8,n2)*.9+violet*band*smoothstep(-.3,.6,n*n2+.2);
+        c*=(.55+band*.9)*.32; gl_FragColor=vec4(c,1.); }`,
+  }));
+  neb.name = 'nebula'; neb.visible = false; scene.add(neb);
+}
+
+// ───────── The center: a black hole with an accretion disk ─────────
+const center = new THREE.Group(); scene.add(center);
+const HOLE = 7;
+center.add(new THREE.Mesh(new THREE.SphereGeometry(HOLE, 64, 48), new THREE.MeshBasicMaterial({ color: 0x000000 })));
+const diskMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  uniforms: { uTime: { value: 0 }, uIn: { value: HOLE * 1.25 }, uOut: { value: HOLE * 4.2 } },
+  vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: NOISE + `varying vec3 vP; uniform float uTime, uIn, uOut;
+    void main(){ float r=length(vP.xy); float t=(r-uIn)/(uOut-uIn); if(t<0.||t>1.) discard;
+      float ang=atan(vP.y,vP.x); float spin=uTime*(1.6/(.25+t));
+      float n=fbm(vec3(cos(ang+spin)*r*.18, sin(ang+spin)*r*.18, t*3.)); float streak=fbm(vec3(ang*3.+spin*2., t*14., 1.));
+      float heat=pow(1.-t,2.2);
+      vec3 hot=vec3(1.,.97,.92), mid=vec3(1.,.66,.32), cool=vec3(.55,.2,.06);
+      vec3 c=mix(cool,mid,smoothstep(0.,.6,heat)); c=mix(c,hot,smoothstep(.45,1.,heat));
+      float a=smoothstep(0.,.06,t)*smoothstep(1.,.55,t)*(.55+.45*n+.35*streak);
+      gl_FragColor=vec4(c*a*(.6+heat*1.05),a); }`,
+});
+const disk = new THREE.Mesh(new THREE.RingGeometry(HOLE * 1.2, HOLE * 4.3, 256, 1), diskMat);
+disk.rotation.x = -Math.PI / 2 + 0.08; center.add(disk);
+// the lensed halo: the far side of the disk bent over the top of the hole, always facing the camera
+const haloMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: NOISE + `varying vec2 vUv; uniform float uTime;
+    void main(){ float r=length(vUv); float ang=atan(vUv.y,vUv.x);
+      float photon=exp(-pow((r-.36)*55.,2.))*1.6;
+      float lens=exp(-pow((r-.43)*13.,2.))*(.55+.45*fbm(vec3(ang*2.,uTime*.25,r*4.)));
+      float glow=exp(-pow((r-.36)*4.,2.))*.18;
+      vec3 c=(vec3(1.,.82,.62)*(photon+lens)+vec3(1.,.55,.25)*glow)*.7;
+      float a=clamp(photon+lens+glow,0.,1.); if(r<.34) a*=0.; gl_FragColor=vec4(c,a); }`,
+});
+const halo = new THREE.Mesh(new THREE.PlaneGeometry(HOLE * 5.6, HOLE * 5.6), haloMat);
+center.add(halo);
+const coreLight = new THREE.PointLight(0xfff0e0, 3.4, 0, 0); center.add(coreLight);
+scene.add(new THREE.AmbientLight(0xbfd0ff, 0.035));
+
+// ───────── Planets ─────────
+const atmoVS = `varying vec3 vN; varying vec3 vW; void main(){ vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+const atmoFS = `uniform vec3 uCol; uniform vec3 uCam; uniform vec3 uCenter; varying vec3 vN; varying vec3 vW;
+  void main(){ vec3 V=normalize(uCam-vW); float f=pow(1.-abs(dot(normalize(vN),V)),2.2); vec3 L=normalize(uCenter-vW);
+    float lit=smoothstep(-.25,.5,dot(normalize(vN),L)); f=pow(f,1.8); gl_FragColor=vec4(uCol*f*lit*.9,f*lit*.7); }`;
+
+const planets = [];
+const texLoader = new THREE.TextureLoader();
+const ORB = [26, 40, 56, 74, 92, 112, 134];
+WORKS.forEach((w, i) => {
+  const group = new THREE.Group();
+  // The photograph is the face that looks at you first; the far side is grown from the same planet's colours.
+  const map = texLoader.load(w.tex); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const mat = new THREE.MeshStandardMaterial({ map, color: new THREE.Color(w.alb || 1, w.alb || 1, w.alb || 1), roughness: w.bump ? 0.95 : 0.8, metalness: 0,
+    emissive: new THREE.Color(w.d), emissiveIntensity: 0 });
+  if (w.bump) { mat.bumpMap = texLoader.load(w.bump); mat.bumpScale = 3.0; }
+  mat.onBeforeCompile = sh => {            // a soft atmospheric terminator instead of a hard edge
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+      `#include <dithering_fragment>
+       float rim = pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 3.);
+       gl_FragColor.rgb += emissive * rim * .25;`);
+  };
+  const body = new THREE.Mesh(new THREE.SphereGeometry(w.r, 128, 96), mat);
+  body.rotation.y = -Math.PI / 2;           // start with the photographed face toward the outside of the orbit
+  const tilt = new THREE.Group();
+  tilt.rotation.z = (i % 2 ? 1 : -1) * (0.08 + i * 0.03);
+  if (w.ring) tilt.rotation.set(0.45, 0, 0.25);
+  tilt.add(body); group.add(tilt);
+  const atmo = new THREE.Mesh(new THREE.SphereGeometry(w.r * 1.03, 64, 48), new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Color(w.d) }, uCam: { value: camera.position }, uCenter: { value: new THREE.Vector3() } },
+    vertexShader: atmoVS, fragmentShader: atmoFS, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+  }));
+  group.add(atmo);
+  if (w.ring) {
+    const rm = new THREE.ShaderMaterial({
+      uniforms: { uA: { value: new THREE.Color('#5d6878') }, uB: { value: new THREE.Color('#e8f2ff') }, uIn: { value: w.r * 1.5 }, uOut: { value: w.r * 2.3 } },
+      vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec3 vP; uniform vec3 uA,uB; uniform float uIn,uOut;
+        void main(){ float t=(length(vP.xy)-uIn)/(uOut-uIn); if(t<0.||t>1.) discard;
+          float fine=step(.82,fract(t*9.))*.9+step(.95,fract(t*23.))*.6; float base=.18+.25*smoothstep(.55,1.,t);
+          float a=smoothstep(0.,.05,t)*smoothstep(1.,.92,t)*(base+fine);
+          gl_FragColor=vec4(mix(uA,uB,fine)*a*.32,a*.55); }`,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(w.r * 1.5, w.r * 2.3, 200, 1), rm);
+    ring.rotation.x = -Math.PI / 2; group.children[0].add(ring);
+  }
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(Math.max(w.r * 1.9, 5), 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.userData.index = i; group.add(hit);
+  scene.add(group);
+
+  // orbit line, tinted with the planet's glow
+  const inc = (i % 2 ? 1 : -1) * (0.04 + i * 0.022), node = i * 0.9;
+  const pts = []; for (let k = 0; k <= 256; k++) { const a = k / 256 * Math.PI * 2; pts.push(orbitPos(ORB[i], inc, node, a)); }
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: new THREE.Color(w.d), transparent: true, opacity: 0.16, depthWrite: false }));
+  scene.add(line);
+
+
+  planets.push({ i, w, group, body, mat, hit, line, inc, node, R: ORB[i], ang: Math.random() * Math.PI * 2, speed: 0.11 / Math.sqrt(ORB[i] / 26) });
+});
+function orbitPos(R, inc, node, a) {
+  const v = new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R);
+  v.applyAxisAngle(new THREE.Vector3(1, 0, 0), inc); v.applyAxisAngle(new THREE.Vector3(0, 1, 0), node);
+  return v;
+}
+
+// ───────── Camera moves ─────────
+const tmpV = new THREE.Vector3();
+let flight = null;   // { from, to, fromT, toT, t, dur, follow }
+let spin = null;     // a full 360° turn around the universe
+let focused = -1;
+const HOME = new THREE.Vector3(0, 58, 150);
+
+function flyTo(pos, target, dur = 2.2, follow = -1) {
+  flight = { from: camera.position.clone(), to: pos.clone(), fromT: controls.target.clone(), toT: target.clone(), t: 0, dur, follow };
+}
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+// ───────── Card ─────────
+const $ = id => document.getElementById(id);
+function openCard(i) {
+  const w = WORKS[i], chosen = i + 1, given = whichOneIsMine(chosen);
+  $('cNo').textContent = 'Planet ' + pad(chosen) + ' / 07';
+  $('cDot').style.color = w.d; $('cDot').style.background = w.d;
+  const p = planets[i], period = (Math.PI * 2 / p.speed), circ = 2 * Math.PI * 13;
+  $('gOrbit').setAttribute('stroke-dasharray', `${circ * chosen / 7} ${circ}`); $('gOrbit').setAttribute('stroke', w.d); $('gOrbitT').textContent = pad(chosen);
+  $('vPeriod').innerHTML = `${period.toFixed(0)}<small>S</small>`;
+  $('vRadius').innerHTML = `${w.r.toFixed(1)}<small>U</small>`;
+  const bars = (el, n, of) => { el.innerHTML = ''; for (let k = 0; k < of; k++) { const b = document.createElement('i'); if (k >= n) b.className = 'off'; el.appendChild(b); } };
+  bars($('tPeriod'), Math.round(period / 15), 10); bars($('tRadius'), Math.round(w.r * 2), 10);
+  $('cCap').textContent = 'work_' + pad(chosen) + '.jpg';
+  $('cTitle').textContent = w.title;
+  $('cSyn').textContent = w.syn;
+  $('cImg').src = w.img; $('cImg').alt = 'Screenshot of ' + w.title;
+  $('cBody').innerHTML = ''; w.body.forEach(t => { const p = document.createElement('p'); p.textContent = t; $('cBody').appendChild(p); });
+  $('cMeta').innerHTML = ''; w.meta.forEach(([k, v]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; $('cMeta').append(dt, dd); });
+  // The card tells the truth about the planet you chose. The button leads wherever the universe decided.
+  $('cPlay').href = WORKS[given - 1].url;
+  $('cPlay').dataset.chosen = chosen; $('cPlay').dataset.given = given;
+  $('card').classList.add('open');
+}
+function closeCard() {
+  $('card').classList.remove('open');
+  focused = -1; stay = null; flyTo(HOME, new THREE.Vector3(), 2.4);
+}
+$('cClose').addEventListener('click', closeCard);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('ask').classList.contains('open')) closeCard(); });
+
+// ───────── The question, only for planets 04 and 05 ─────────
+let askPending = 0, askGiven = 0;
+$('cPlay').addEventListener('click', () => {
+  const chosen = +$('cPlay').dataset.chosen, given = +$('cPlay').dataset.given;
+  if (given !== chosen) {
+    console.error(`TypeError: cannot tell 'work_${pad(chosen)}' from 'work_${pad(given)}'`);
+    askPending = chosen; askGiven = given;
+  }
+});
+function maybeAsk() {
+  if (!askPending || document.visibilityState !== 'visible') return;
+  setTimeout(() => {
+    $('askNo').textContent = 'Planet ' + pad(askPending);
+    $('askTitle').textContent = `Was the work that just opened the same work described on Planet ${pad(askPending)}?`;
+    $('askText').textContent = `Recall the title and the screen of “${WORKS[askPending - 1].title}”.`;
+    $('askRow').hidden = false; $('askReveal').hidden = true; $('askText').hidden = false; $('ask').classList.add('open'); $('askRow').querySelector('button').focus();
+  }, 600);
+}
+addEventListener('focus', maybeAsk);
+document.addEventListener('visibilitychange', maybeAsk);
+$('askRow').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const record = { planet: askPending, answer: b.dataset.a, at: new Date().toISOString() };
+  try { const log = JSON.parse(localStorage.getItem('whichOneIsMine') || '[]'); log.push(record); localStorage.setItem('whichOneIsMine', JSON.stringify(log)); } catch (_) {}
+  console.log('answer', record);
+  // The reveal: what they chose, what actually opened, and why.
+  const c = WORKS[askPending - 1], g = WORKS[askGiven - 1];
+  $('askTitle').textContent = b.dataset.a === 'different' ? 'You noticed. The universe lied.' : 'It was not the same work.';
+  $('rvChosen').textContent = `${pad(askPending)} · ${c.title}`;
+  $('rvGiven').textContent = `${pad(askGiven)} · ${g.title}`;
+  $('rvText').textContent = `Planet ${pad(askPending)} is “${c.title}”: ${c.syn} The button sent you to “${g.title}” on purpose. ` +
+    `This universe is an experiment on careless, context-free use of AI: when a result looks finished and convincing, do we still check whether it is the one we asked for?`;
+  $('rvOpen').href = c.url;
+  $('askRow').hidden = true; $('askText').hidden = true; $('askReveal').hidden = false; $('rvOpen').focus();
+  askPending = 0; askGiven = 0;
+});
+$('rvClose').addEventListener('click', () => $('ask').classList.remove('open'));
+$('rvOpen').addEventListener('click', () => setTimeout(() => $('ask').classList.remove('open'), 300));
+
+// ───────── Pointer: click a planet, or click empty space to spin 360° ─────────
+let down = null, hovered = -1, mouse = { x: -999, y: -999 };
+// The nearest planet within reach of the rocket, measured on screen.
+function nearest(x, y) {
+  let best = -1, bd = 1e9;
+  const f = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  planets.forEach(p => {
+    tmpV.copy(p.group.position).project(camera); if (tmpV.z > 1) return;
+    const sx = (tmpV.x * .5 + .5) * innerWidth, sy = (-tmpV.y * .5 + .5) * innerHeight;
+    const rpx = p.w.r * f / camera.position.distanceTo(p.group.position);
+    const d = Math.hypot(x - sx, y - sy) - rpx;
+    if (d < Math.max(28, rpx * .6) && d < bd) { bd = d; best = p.i; }
+  });
+  return best;
+}
+renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || !started) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t; down = null;
+  if (moved > 6 || dt > 450) return;                // that was a drag
+  const i = nearest(e.clientX, e.clientY);
+  if (i >= 0 && i !== focused) {
+    focused = i; spin = null;
+    const p = planets[i], c = p.group.position.clone();
+    const out = c.clone().normalize();
+    // stand on the day side, a little off the line to the black hole, so the planet shows a lit gibbous face
+    const side = new THREE.Vector3().crossVectors(c, new THREE.Vector3(0, 1, 0)).normalize();
+    const dir = out.clone().multiplyScalar(-0.55).add(side.multiplyScalar(0.8)).add(new THREE.Vector3(0, 0.3, 0)).normalize();
+    const camPos = c.clone().add(dir.multiplyScalar(p.w.r * (p.w.ring ? 5.2 : 4.4)));
+    flyTo(camPos, c, 2.0, i);
+    openCard(i);
+  } else if (i < 0 && !spin && focused < 0) {
+    spin = { t: 0, dur: 6.5, start: camera.position.clone().sub(controls.target), lift: 0 };
+  }
+});
+
+// ───────── Intro widgets ─────────
+for (let k = 0; k < 17; k++) { const b = document.createElement('i'); $('weeks').appendChild(b); }
+WORKS.forEach(w => { const d = document.createElement('i'); d.style.color = w.d; d.style.background = w.d; $('dots').appendChild(d); });
+
+// ───────── The rocket cursor and its rainbow exhaust ─────────
+const rocket = $('rocket');
+const fine = matchMedia('(pointer: fine)').matches;
+if (fine) document.documentElement.classList.add('rk');
+let pts = [], rAng = 0, rx = -100, ry = -100, hue = 0, lastMove = 0;
+
+const placeRocket = () => { rocket.style.transform = `translate(${rx - 9}px, ${ry - 1.6}px) rotate(${rAng}rad)`; };
+addEventListener('pointermove', e => {
+  if (!fine) return;
+  const dx = e.clientX - rx, dy = e.clientY - ry, d = Math.hypot(dx, dy);
+  rx = e.clientX; ry = e.clientY; lastMove = performance.now();
+  if (d > 3) {   // the nose sits exactly on the pointer; the body turns gently toward the motion
+    const target = Math.atan2(dy, dx) + Math.PI / 2;
+    rAng += Math.atan2(Math.sin(target - rAng), Math.cos(target - rAng)) * Math.min(0.35, d / 40);
+  }
+  placeRocket();
+});
+function drawTrail() {}
+
+// ───────── Enter ─────────
+let started = false;
+$('enterBtn').addEventListener('click', () => {
+  started = true; $('intro').classList.add('gone');
+  flyTo(HOME, new THREE.Vector3(), 4.5);
+});
+
+// ───────── Loop ─────────
+const clock = new THREE.Clock(); let T = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05); T += dt;
+  const slow = (hovered >= 0 || focused >= 0) ? 0.12 : 1;
+  drawTrail(dt);
+  scene.getObjectByName('stars').material.uniforms.uTime.value = T;
+  scene.getObjectByName('nebula').material.uniforms.uTime.value = T;
+  diskMat.uniforms.uTime.value = T; haloMat.uniforms.uTime.value = T;
+  halo.quaternion.copy(camera.quaternion);
+
+  planets.forEach(p => {
+    if (!reduce) p.ang += p.speed * dt * slow;
+    p.group.position.copy(orbitPos(p.R, p.inc, p.node, p.ang));
+    p.body.rotation.y += dt * (0.05 + p.i * 0.006);
+    const hv = (hovered === p.i && focused < 0) ? 0.35 : 0;
+    p.mat.emissiveIntensity += (hv - p.mat.emissiveIntensity) * 0.1;
+  });
+  // the title appears only when the rocket is near a planet
+  hovered = started && focused < 0 && !flight ? nearest(mouse.x, mouse.y) : -1;
+  if (hovered >= 0) {
+    const p = planets[hovered]; tmpV.copy(p.group.position).project(camera);
+    const f = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const rpx = p.w.r * f / camera.position.distanceTo(p.group.position);
+    $('hov').style.transform = `translate(${(tmpV.x * .5 + .5) * innerWidth + rpx + 6}px, ${(-tmpV.y * .5 + .5) * innerHeight - 6}px)`;
+    if ($('hovT').textContent !== p.w.title) { $('hovN').textContent = pad(p.i + 1); $('hovT').textContent = p.w.title; }
+  }
+  $('hov').classList.toggle('on', hovered >= 0);
+  if (focused >= 0) {
+    const deg = ((planets[focused].ang * 180 / Math.PI) % 360 + 360) % 360;
+    $('vBearing').textContent = deg.toFixed(1).padStart(5, '0') + '°';
+    $('strip').style.transform = `translateX(${-(deg * 4 % 40) - 1000 + 150}px)`;
+  }
+
+  if (flight) {
+    flight.t += dt / flight.dur; const k = ease(Math.min(1, flight.t));
+    let toT = flight.toT, to = flight.to;
+    if (flight.follow >= 0) { const c = planets[flight.follow].group.position; to = flight.to.clone().add(c).sub(flight.toT); toT = c; }
+    camera.position.lerpVectors(flight.from, to, k);
+    controls.target.lerpVectors(flight.fromT, toT, k);
+    if (flight.t >= 1) {
+      // after arriving at a planet, keep riding along with it on its orbit
+      stay = flight.follow >= 0 ? { offset: camera.position.clone().sub(planets[flight.follow].group.position) } : null;
+      flight = null;
+    }
+  } else if (stay && focused >= 0) {
+    const c = planets[focused].group.position; camera.position.copy(c).add(stay.offset); controls.target.copy(c);
+  }
+  if (spin) {
+    spin.t += dt / spin.dur; const k = ease(Math.min(1, spin.t));
+    const v = spin.start.clone();
+    v.applyAxisAngle(new THREE.Vector3(0, 1, 0), k * Math.PI * 2);
+    const right = new THREE.Vector3().crossVectors(v, new THREE.Vector3(0, 1, 0)).normalize();
+    v.applyAxisAngle(right, Math.sin(k * Math.PI) * 0.35);          // the chart tilts up and back as it turns
+    camera.position.copy(controls.target).add(v);
+    if (spin.t >= 1) spin = null;
+  }
+  const want = (focused >= 0 && innerWidth > 700) ? Math.min(200, $('card').offsetWidth / 2 + 10) : 0;
+  viewShift += (want - viewShift) * 0.06;
+  if (Math.abs(viewShift) > 0.5) camera.setViewOffset(innerWidth, innerHeight, viewShift, 0, innerWidth, innerHeight); else camera.clearViewOffset();
+  controls.enabled = !flight && !spin && focused < 0;
+  controls.autoRotate = started && !spin && focused < 0;
+  if (!flight && !spin && focused < 0) controls.update();
+  camera.lookAt(controls.target);
+  composer.render();
+  requestAnimationFrame(frame);
+}
+let stay = null, viewShift = 0;
+requestAnimationFrame(frame);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
