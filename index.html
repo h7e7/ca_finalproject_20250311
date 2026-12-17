@@ -217,6 +217,10 @@
     html.rk #rocket { display: block; }
   }
 </style>
+<button id="snd" class="hudbtn" type="button" aria-pressed="true" hidden>♪ Sound on</button>
+<style>#snd { position: fixed; right: 16px; bottom: 16px; z-index: 15; min-height: 32px; padding: 0 14px; font-size: 9.5px; background: rgba(0,0,0,.4); }
+  #card.open ~ #snd, body:has(#card.open) #snd { right: 410px; }
+  @media (max-width: 600px) { body:has(#card.open) #snd { display: none; } }</style>
 <svg id="rocket" viewBox="-11 -2 22 30" aria-hidden="true">
   <path d="M0 0 C4.2 4.5 4.6 12 3.9 19 L7 24.5 L3.2 23 L0 21.6 L-3.2 23 L-7 24.5 L-3.9 19 C-4.6 12 -4.2 4.5 0 0 Z"
         fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width=".6" stroke-linejoin="round"/>
@@ -648,7 +652,54 @@ let started = false;
 $('enterBtn').addEventListener('click', () => {
   started = true; $('intro').classList.add('gone');
   flyTo(HOME, new THREE.Vector3(), 4.5);
+  startSound(); $('snd').hidden = false;
 });
+
+// ───────── Ambient sound: the same drone as the project video, synthesised live ─────────
+let actx = null, master = null, soundOn = true;
+function startSound() {
+  if (actx) return;
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  actx = new AC();
+  master = actx.createGain(); master.gain.value = 0;
+  const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+  master.connect(comp).connect(actx.destination);
+  const dry = actx.createGain(), merge = actx.createChannelMerger(2);
+  merge.connect(dry); dry.connect(master);
+  // two slow echoes, like the video's reverb tail
+  [[0.9, 0.35], [1.4, 0.25]].forEach(([t, g]) => {
+    const d = actx.createDelay(2); d.delayTime.value = t; const fb = actx.createGain(); fb.gain.value = g;
+    dry.connect(d); d.connect(fb); fb.connect(master); fb.connect(d);
+  });
+  // left / right voices: low fifths that breathe slowly
+  const voices = [
+    [[55, .10, .05], [82.41, .07, .031], [110, .05, .2], [164.81, .025, .07]],
+    [[55.3, .10, .047], [82.6, .07, .029], [110.2, .05, .19], [164.5, .025, .06]],
+  ];
+  voices.forEach((list, ch) => list.forEach(([f, a, rate]) => {
+    const o = actx.createOscillator(); o.frequency.value = f;
+    const g = actx.createGain(); g.gain.value = a * .6;
+    const lfo = actx.createOscillator(); lfo.frequency.value = rate; const lg = actx.createGain(); lg.gain.value = a * .4;
+    lfo.connect(lg).connect(g.gain); o.connect(g).connect(merge, 0, ch); o.start(); lfo.start();
+  }));
+  // deep brown-noise bed
+  const len = actx.sampleRate * 4, buf = actx.createBuffer(2, len, actx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let last = 0;
+    for (let i = 0; i < len; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; } }
+  const nz = actx.createBufferSource(); nz.buffer = buf; nz.loop = true;
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300;
+  const ng = actx.createGain(); ng.gain.value = .06;
+  nz.connect(lp).connect(ng).connect(dry); nz.start();
+  master.gain.setTargetAtTime(.9, actx.currentTime, 1.2);   // slow fade in
+}
+function setSound(on) {
+  soundOn = on; $('snd').textContent = on ? '♪ Sound on' : '♪ Sound off'; $('snd').setAttribute('aria-pressed', on);
+  if (!actx) return;
+  if (on) actx.resume();
+  master.gain.setTargetAtTime(on ? .9 : 0, actx.currentTime, .4);
+}
+$('snd').addEventListener('click', () => setSound(!soundOn));
+document.addEventListener('visibilitychange', () => { if (actx && soundOn) document.hidden ? actx.suspend() : actx.resume(); });
 
 // ───────── Loop ─────────
 const clock = new THREE.Clock(); let T = 0;
