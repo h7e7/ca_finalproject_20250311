@@ -652,7 +652,8 @@ let started = false;
 $('enterBtn').addEventListener('click', () => {
   started = true; $('intro').classList.add('gone');
   flyTo(HOME, new THREE.Vector3(), 4.5);
-  startSound(); $('snd').hidden = false;
+  $('snd').hidden = false;
+  try { startSound(); } catch (err) { console.warn('sound unavailable', err); }
 });
 
 // ───────── Ambient sound: the same drone as the project video, synthesised live ─────────
@@ -663,7 +664,7 @@ function startSound() {
   actx = new AC();
   master = actx.createGain(); master.gain.value = 0;
   const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
-  master.connect(comp).connect(actx.destination);
+  master.connect(comp); comp.connect(actx.destination);
   const dry = actx.createGain(), merge = actx.createChannelMerger(2);
   merge.connect(dry); dry.connect(master);
   // two slow echoes, like the video's reverb tail
@@ -680,7 +681,7 @@ function startSound() {
     const o = actx.createOscillator(); o.frequency.value = f;
     const g = actx.createGain(); g.gain.value = a * .6;
     const lfo = actx.createOscillator(); lfo.frequency.value = rate; const lg = actx.createGain(); lg.gain.value = a * .4;
-    lfo.connect(lg).connect(g.gain); o.connect(g).connect(merge, 0, ch); o.start(); lfo.start();
+    lfo.connect(lg); lg.connect(g.gain); o.connect(g); g.connect(merge, 0, ch); o.start(); lfo.start();
   }));
   // deep brown-noise bed
   const len = actx.sampleRate * 4, buf = actx.createBuffer(2, len, actx.sampleRate);
@@ -689,7 +690,8 @@ function startSound() {
   const nz = actx.createBufferSource(); nz.buffer = buf; nz.loop = true;
   const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300;
   const ng = actx.createGain(); ng.gain.value = .06;
-  nz.connect(lp).connect(ng).connect(dry); nz.start();
+  nz.connect(lp); lp.connect(ng); ng.connect(dry); nz.start();
+  if (actx.state !== 'running') actx.resume();
   master.gain.setTargetAtTime(.9, actx.currentTime, 1.2);   // slow fade in
 }
 function setSound(on) {
@@ -698,7 +700,8 @@ function setSound(on) {
   if (on) actx.resume();
   master.gain.setTargetAtTime(on ? .9 : 0, actx.currentTime, .4);
 }
-$('snd').addEventListener('click', () => setSound(!soundOn));
+$('snd').addEventListener('click', () => { if (!actx) { try { startSound(); } catch (e) {} soundOn = false; } setSound(!soundOn); });
+addEventListener('pointerdown', () => { if (actx && soundOn && actx.state !== 'running') actx.resume(); });
 document.addEventListener('visibilitychange', () => { if (actx && soundOn) document.hidden ? actx.suspend() : actx.resume(); });
 
 // ───────── Loop ─────────
